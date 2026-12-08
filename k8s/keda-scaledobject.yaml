@@ -1,0 +1,47 @@
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: redis-trigger-auth
+  namespace: pipeline
+spec:
+  secretTargetRef:
+    - parameter: password
+      name: redis-auth
+      key: password
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: worker-redis-scaler
+  namespace: pipeline
+spec:
+  scaleTargetRef:
+    name: worker
+  pollingInterval: 5
+  cooldownPeriod: 30
+  minReplicaCount: 0
+  maxReplicaCount: 10
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Pods
+              value: 4
+              periodSeconds: 10
+        scaleDown:
+          stabilizationWindowSeconds: 15
+          policies:
+            - type: Percent
+              value: 50
+              periodSeconds: 15
+  triggers:
+    - type: redis
+      metadata:
+        address: redis.pipeline.svc.cluster.local:6379
+        listName: job_queue
+        listLength: "5"
+        activationListLength: "0"
+      authenticationRef:
+        name: redis-trigger-auth

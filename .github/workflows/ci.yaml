@@ -1,0 +1,63 @@
+name: KEDA Scale-to-Zero E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  e2e-keda-scaling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build producer and worker images
+        run: |
+          docker build -t keda-producer:v1 ./producer
+          docker build -t keda-worker:v1 ./worker
+
+      - name: Create Kind cluster
+        uses: helm/kind-action@v1.12.0
+        with:
+          cluster_name: keda-lab
+
+      - name: Install KEDA via Helm
+        run: |
+          helm repo add kedacore https://kedacore.github.io/charts
+          helm repo update
+          helm upgrade --install keda kedacore/keda \
+            --namespace keda \
+            --create-namespace \
+            --version 2.21.1 \
+            --wait
+
+      - name: Load images and deploy manifests
+        run: |
+          kind load docker-image keda-producer:v1 keda-worker:v1 --name keda-lab
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/redis.yaml
+          kubectl rollout status deployment/redis -n pipeline
+          kubectl apply -f k8s/producer.yaml
+          kubectl apply -f k8s/worker.yaml
+          kubectl apply -f k8s/keda-scaledobject.yaml
+          kubectl rollout status deployment/producer -n pipeline
+
+      - name: Verify scale-from-zero on queue burst
+        run: |
+          kubectl port-forward -n pipeline svc/producer 8000:8000 &
+          PF_PID=$!
+          sleep 3
+          python3 loadtest/burst.py --total 30 --batch-size 10
+          for i in $(seq 1 12); do
+            REPLICAS=$(kubectl get deployment worker -n pipeline -o jsonpath='{.spec.replicas}')
+            echo "Attempt $i: worker desired replicas = $REPLICAS"
+            if [ "$REPLICAS" -gt 0 ]; then
+              kill $PF_PID || true
+              exit 0
+            fi
+            sleep 5
+          done
+          kill $PF_PID || true
+          exit 1
