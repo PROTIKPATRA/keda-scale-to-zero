@@ -13,6 +13,7 @@ spec:
       labels:
         app: producer
     spec:
+      enableServiceLinks: false
       containers:
         - name: producer
           image: keda-producer:v1
@@ -22,6 +23,8 @@ spec:
           env:
             - name: REDIS_HOST
               value: "redis.pipeline.svc.cluster.local"
+            - name: REDIS_PORT
+              value: "6379"
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -35,6 +38,7 @@ spec:
               port: 8000
             initialDelaySeconds: 3
             periodSeconds: 5
+            timeoutSeconds: 3
           resources:
             requests:
               cpu: "100m"

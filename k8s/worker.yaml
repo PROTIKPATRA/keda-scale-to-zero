@@ -13,6 +13,7 @@ spec:
       labels:
         app: worker
     spec:
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 30
       containers:
         - name: worker
@@ -21,6 +22,8 @@ spec:
           env:
             - name: REDIS_HOST
               value: "redis.pipeline.svc.cluster.local"
+            - name: REDIS_PORT
+              value: "6379"
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:

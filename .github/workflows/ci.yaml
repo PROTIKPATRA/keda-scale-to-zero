@@ -61,3 +61,11 @@ jobs:
           done
           kill $PF_PID || true
           exit 1
+
+      - name: Dump cluster diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods,scaledobject,hpa -n pipeline -o wide
+          kubectl describe pods -n pipeline
+          kubectl logs -n pipeline -l app=producer --tail=50 || true
+          kubectl logs -n pipeline -l app=worker --tail=50 || true
